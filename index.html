@@ -1,0 +1,528 @@
+﻿<!DOCTYPE html>
+<html lang="zh-TW">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>1132925 -HW10</title>
+    <style>
+        :root {
+            --board-color: #2e8b57; /* 海洋綠 */
+            --grid-color: #1a5234;
+            --cell-size: 50px;
+            --gap-size: 2px;
+        }
+
+        body {
+            font-family: 'Microsoft JhengHei', sans-serif;
+            background-color: #f0f2f5;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            min-height: 100vh;
+            margin: 0;
+            padding: 20px;
+        }
+
+        h1 {
+            color: #333;
+            margin-bottom: 10px;
+        }
+
+        .controls {
+            margin-bottom: 20px;
+            background: white;
+            padding: 15px;
+            border-radius: 8px;
+            box-shadow: 0 2px 5px rgba(0,0,0,0.1);
+            display: flex;
+            gap: 15px;
+            align-items: center;
+        }
+
+        select, button {
+            padding: 8px 15px;
+            font-size: 16px;
+            border-radius: 5px;
+            border: 1px solid #ccc;
+            cursor: pointer;
+        }
+
+        button {
+            background-color: #007bff;
+            color: white;
+            border: none;
+            transition: background 0.2s;
+        }
+
+        button:hover {
+            background-color: #0056b3;
+        }
+
+        .score-board {
+            display: flex;
+            gap: 30px;
+            margin-bottom: 15px;
+            font-size: 1.2rem;
+            font-weight: bold;
+        }
+
+        .score-box {
+            display: flex;
+            align-items: center;
+            gap: 10px;
+        }
+
+        .indicator {
+            width: 20px;
+            height: 20px;
+            border-radius: 50%;
+            border: 1px solid #999;
+        }
+        .indicator.black { background: black; }
+        .indicator.white { background: white; }
+        .active-turn { color: #d63384; text-decoration: underline; }
+
+        /* 棋盤區域 */
+        .board {
+            display: grid;
+            grid-template-columns: repeat(8, var(--cell-size));
+            grid-template-rows: repeat(8, var(--cell-size));
+            gap: var(--gap-size);
+            background-color: var(--grid-color);
+            padding: var(--gap-size);
+            border: 5px solid #444;
+            border-radius: 4px;
+            box-shadow: 0 10px 20px rgba(0,0,0,0.3);
+            position: relative;
+        }
+
+        .cell {
+            width: var(--cell-size);
+            height: var(--cell-size);
+            background-color: var(--board-color);
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            cursor: pointer;
+            position: relative;
+        }
+
+        /* 合法步數提示點 */
+        .cell.valid::after {
+            content: '';
+            width: 10px;
+            height: 10px;
+            background-color: rgba(0, 0, 0, 0.2);
+            border-radius: 50%;
+        }
+
+        .cell.valid:hover::after {
+            background-color: rgba(0, 0, 0, 0.5);
+            transform: scale(1.5);
+        }
+
+        /* 立體棋子與翻轉動畫 */
+        .disc {
+            width: 80%;
+            height: 80%;
+            position: relative;
+            transform-style: preserve-3d;
+            transition: transform 0.6s cubic-bezier(0.4, 0.2, 0.2, 1);
+        }
+
+        /* 棋子的兩面 */
+        .face {
+            position: absolute;
+            width: 100%;
+            height: 100%;
+            border-radius: 50%;
+            backface-visibility: hidden;
+            box-shadow: inset -2px -2px 5px rgba(0,0,0,0.5), 2px 2px 5px rgba(255,255,255,0.3), 0 5px 5px rgba(0,0,0,0.4);
+        }
+
+        /* 黑棋面 (正面, 0deg) */
+        .face.front {
+            background: radial-gradient(circle at 30% 30%, #444, #000);
+            transform: rotateY(0deg);
+        }
+
+        /* 白棋面 (背面, 180deg) */
+        .face.back {
+            background: radial-gradient(circle at 30% 30%, #fff, #ddd);
+            transform: rotateY(180deg);
+        }
+
+        /* 當棋子是白色時，將其翻轉 180度 */
+        .disc.is-white {
+            transform: rotateY(180deg);
+        }
+        
+        /* 最後一步標記 */
+        .last-move::before {
+            content: '';
+            position: absolute;
+            top: 50%;
+            left: 50%;
+            transform: translate(-50%, -50%);
+            width: 6px;
+            height: 6px;
+            background-color: red;
+            border-radius: 50%;
+            z-index: 10;
+            box-shadow: 0 0 4px red;
+        }
+
+        #message {
+            margin-top: 20px;
+            font-size: 1.2rem;
+            color: #d63384;
+            height: 1.5em;
+        }
+
+    </style>
+</head>
+<body>
+
+    <h1>1132925 -HW10 (黑白棋)</h1>
+
+    <div class="controls">
+        <label for="difficulty">電腦難度：</label>
+        <select id="difficulty">
+            <option value="basic">基本 (隨機)</option>
+            <option value="advanced" selected>進階 (權重策略)</option>
+        </select>
+        <button onclick="initGame()">重新開始</button>
+    </div>
+
+    <div class="score-board">
+        <div class="score-box" id="score-black-box">
+            <div class="indicator black"></div>
+            <span>玩家 (黑): <span id="score-black">2</span></span>
+        </div>
+        <div class="score-box" id="score-white-box">
+            <div class="indicator white"></div>
+            <span>電腦 (白): <span id="score-white">2</span></span>
+        </div>
+    </div>
+
+    <div class="board" id="board">
+        </div>
+
+    <div id="message">請下第一步 (黑棋)</div>
+
+    <script>
+        // 常數定義
+        const BOARD_SIZE = 8;
+        const EMPTY = 0;
+        const BLACK = 1;  // 玩家
+        const WHITE = -1; // 電腦
+        
+        // 遊戲狀態
+        let board = [];
+        let currentPlayer = BLACK;
+        let gameActive = false;
+        let isAnimating = false; // 防止動畫期間重複點擊
+        
+        // DOM 元素
+        const boardEl = document.getElementById('board');
+        const scoreBlackEl = document.getElementById('score-black');
+        const scoreWhiteEl = document.getElementById('score-white');
+        const msgEl = document.getElementById('message');
+        const diffSelect = document.getElementById('difficulty');
+        const scoreBlackBox = document.getElementById('score-black-box');
+        const scoreWhiteBox = document.getElementById('score-white-box');
+
+        // 方向向量 (8個方向)
+        const DIRECTIONS = [
+            [-1, -1], [-1, 0], [-1, 1],
+            [0, -1],           [0, 1],
+            [1, -1],  [1, 0],  [1, 1]
+        ];
+
+        // 權重表 (用於進階 AI)
+        // 角落分數最高，角落旁的格子分數極低(避免送角)，邊緣分數次之
+        const WEIGHTS = [
+            [100, -20, 10,  5,  5, 10, -20, 100],
+            [-20, -50, -2, -2, -2, -2, -50, -20],
+            [ 10,  -2, -1, -1, -1, -1,  -2,  10],
+            [  5,  -2, -1, -1, -1, -1,  -2,   5],
+            [  5,  -2, -1, -1, -1, -1,  -2,   5],
+            [ 10,  -2, -1, -1, -1, -1,  -2,  10],
+            [-20, -50, -2, -2, -2, -2, -50, -20],
+            [100, -20, 10,  5,  5, 10, -20, 100]
+        ];
+
+        // 初始化遊戲
+        function initGame() {
+            board = Array(BOARD_SIZE).fill().map(() => Array(BOARD_SIZE).fill(EMPTY));
+            boardEl.innerHTML = '';
+            
+            // 建立格子 UI
+            for(let r=0; r<BOARD_SIZE; r++) {
+                for(let c=0; c<BOARD_SIZE; c++) {
+                    const cell = document.createElement('div');
+                    cell.classList.add('cell');
+                    cell.dataset.r = r;
+                    cell.dataset.c = c;
+                    cell.onclick = () => handleUserClick(r, c);
+                    boardEl.appendChild(cell);
+                }
+            }
+
+            // 初始四子
+            placePiece(3, 3, WHITE, false);
+            placePiece(3, 4, BLACK, false);
+            placePiece(4, 3, BLACK, false);
+            placePiece(4, 4, WHITE, false);
+
+            currentPlayer = BLACK;
+            gameActive = true;
+            isAnimating = false;
+            updateUI();
+        }
+
+        // 放置棋子 (updateDataOnly: 是否只更新數據不跑動畫，用於初始化)
+        function placePiece(r, c, player, animate = true) {
+            board[r][c] = player;
+            const cell = getCell(r, c);
+            
+            // 清除舊的 disc (如果有的話，雖然正常下棋邏輯不會發生)
+            cell.innerHTML = ''; 
+
+            const disc = document.createElement('div');
+            disc.classList.add('disc');
+            // 建立正反面
+            const front = document.createElement('div');
+            front.className = 'face front';
+            const back = document.createElement('div');
+            back.className = 'face back';
+            disc.appendChild(front);
+            disc.appendChild(back);
+
+            if (player === WHITE) {
+                disc.classList.add('is-white');
+            }
+            
+            cell.appendChild(disc);
+
+            // 標記最後一步
+            document.querySelectorAll('.last-move').forEach(el => el.classList.remove('last-move'));
+            if(animate) cell.querySelector('.disc').classList.add('last-move');
+        }
+
+        function getCell(r, c) {
+            return boardEl.children[r * BOARD_SIZE + c];
+        }
+
+        // 檢查是否為合法步數
+        function isValidMove(r, c, player) {
+            if (board[r][c] !== EMPTY) return false;
+
+            for (let [dr, dc] of DIRECTIONS) {
+                let nr = r + dr, nc = c + dc;
+                let captured = 0;
+                while (nr >= 0 && nr < BOARD_SIZE && nc >= 0 && nc < BOARD_SIZE && board[nr][nc] === -player) {
+                    nr += dr;
+                    nc += dc;
+                    captured++;
+                }
+                if (captured > 0 && nr >= 0 && nr < BOARD_SIZE && nc >= 0 && nc < BOARD_SIZE && board[nr][nc] === player) {
+                    return true;
+                }
+            }
+            return false;
+        }
+
+        // 取得所有合法步數
+        function getValidMoves(player) {
+            let moves = [];
+            for (let r = 0; r < BOARD_SIZE; r++) {
+                for (let c = 0; c < BOARD_SIZE; c++) {
+                    if (isValidMove(r, c, player)) {
+                        moves.push({r, c});
+                    }
+                }
+            }
+            return moves;
+        }
+
+        // 執行下棋並翻轉 (核心動畫邏輯)
+        async function makeMove(r, c, player) {
+            isAnimating = true;
+            placePiece(r, c, player);
+            
+            let piecesToFlip = [];
+
+            // 找出所有需要翻轉的棋子
+            for (let [dr, dc] of DIRECTIONS) {
+                let path = [];
+                let nr = r + dr, nc = c + dc;
+                while (nr >= 0 && nr < BOARD_SIZE && nc >= 0 && nc < BOARD_SIZE && board[nr][nc] === -player) {
+                    path.push({r: nr, c: nc});
+                    nr += dr;
+                    nc += dc;
+                }
+                if (path.length > 0 && nr >= 0 && nr < BOARD_SIZE && nc >= 0 && nc < BOARD_SIZE && board[nr][nc] === player) {
+                    piecesToFlip.push(...path);
+                }
+            }
+
+            // 更新數據
+            piecesToFlip.forEach(p => board[p.r][p.c] = player);
+
+            // 依序翻轉動畫 (視覺效果)
+            // 這裡使用 Promise 來確保動畫完成才進行下一步
+            await flipPiecesSequentially(piecesToFlip, player);
+
+            updateScore();
+            
+            // 換手
+            currentPlayer = -currentPlayer;
+            checkGameStatus();
+        }
+
+        // 依序翻轉函數
+        function flipPiecesSequentially(pieces, player) {
+            return new Promise(resolve => {
+                if (pieces.length === 0) {
+                    resolve();
+                    return;
+                }
+
+                let count = 0;
+                pieces.forEach((p, index) => {
+                    setTimeout(() => {
+                        const cell = getCell(p.r, p.c);
+                        const disc = cell.querySelector('.disc');
+                        if (disc) {
+                            if (player === WHITE) disc.classList.add('is-white');
+                            else disc.classList.remove('is-white');
+                        }
+                        count++;
+                        if (count === pieces.length) {
+                            // 等待最後一個動畫完成
+                            setTimeout(resolve, 600);
+                        }
+                    }, index * 150); // 每 150ms 翻下一顆，造成波浪感
+                });
+            });
+        }
+
+        // 更新 UI (分數、提示點)
+        function updateUI() {
+            updateScore();
+            
+            // 清除舊提示
+            document.querySelectorAll('.cell').forEach(c => c.classList.remove('valid'));
+
+            // 玩家回合顯示提示點
+            if (currentPlayer === BLACK && gameActive) {
+                const moves = getValidMoves(BLACK);
+                moves.forEach(m => {
+                    getCell(m.r, m.c).classList.add('valid');
+                });
+                msgEl.innerText = "輪到玩家 (黑棋)";
+                scoreBlackBox.classList.add('active-turn');
+                scoreWhiteBox.classList.remove('active-turn');
+            } else if (currentPlayer === WHITE && gameActive) {
+                msgEl.innerText = "電腦思考中...";
+                scoreWhiteBox.classList.add('active-turn');
+                scoreBlackBox.classList.remove('active-turn');
+                // 電腦下棋延遲一下，比較自然
+                setTimeout(computerMove, 1000); 
+            }
+        }
+
+        function updateScore() {
+            let black = 0, white = 0;
+            for(let r=0; r<BOARD_SIZE; r++) {
+                for(let c=0; c<BOARD_SIZE; c++) {
+                    if (board[r][c] === BLACK) black++;
+                    else if (board[r][c] === WHITE) white++;
+                }
+            }
+            scoreBlackEl.innerText = black;
+            scoreWhiteEl.innerText = white;
+        }
+
+        // 檢查遊戲狀態 (換手、無步可走、結束)
+        async function checkGameStatus() {
+            const moves = getValidMoves(currentPlayer);
+            
+            if (moves.length === 0) {
+                // 當前玩家無步可走
+                const opponentMoves = getValidMoves(-currentPlayer);
+                if (opponentMoves.length === 0) {
+                    // 雙方都無步可走，遊戲結束
+                    endGame();
+                } else {
+                    // Pass
+                    msgEl.innerText = (currentPlayer === BLACK ? "玩家" : "電腦") + " 無步可走，PASS!";
+                    await new Promise(r => setTimeout(r, 1500));
+                    currentPlayer = -currentPlayer;
+                    isAnimating = false; // 必須解鎖
+                    updateUI();
+                }
+            } else {
+                isAnimating = false;
+                updateUI();
+            }
+        }
+
+        function endGame() {
+            gameActive = false;
+            let b = parseInt(scoreBlackEl.innerText);
+            let w = parseInt(scoreWhiteEl.innerText);
+            let result = "";
+            if (b > w) result = "玩家獲勝！";
+            else if (w > b) result = "電腦獲勝！";
+            else result = "平手！";
+            msgEl.innerText = `遊戲結束 - ${result}`;
+            isAnimating = false;
+        }
+
+        // 玩家點擊處理
+        function handleUserClick(r, c) {
+            if (!gameActive || currentPlayer !== BLACK || isAnimating) return;
+            if (isValidMove(r, c, BLACK)) {
+                makeMove(r, c, BLACK);
+            }
+        }
+
+        // 電腦 AI
+        function computerMove() {
+            if (!gameActive) return;
+            
+            const moves = getValidMoves(WHITE);
+            if (moves.length === 0) return; // 理論上由 checkGameStatus 處理，但做防禦
+
+            let bestMove = null;
+            const difficulty = diffSelect.value;
+
+            if (difficulty === 'basic') {
+                // 基本：隨機選一步
+                bestMove = moves[Math.floor(Math.random() * moves.length)];
+            } else {
+                // 進階：權重評估
+                let maxScore = -Infinity;
+                // 打亂順序，避免分數相同時總是走同一個位置
+                moves.sort(() => Math.random() - 0.5); 
+
+                moves.forEach(m => {
+                    let score = WEIGHTS[m.r][m.c];
+                    if (score > maxScore) {
+                        maxScore = score;
+                        bestMove = m;
+                    }
+                });
+            }
+
+            makeMove(bestMove.r, bestMove.c, WHITE);
+        }
+
+        // 啟動遊戲
+        initGame();
+
+    </script>
+</body>
+</html>
